@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>TicTacToe AI — Minimax + Alpha-Beta Pruning</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,400;0,500;1,400&family=Clash+Display:wght@400;500;600;700&family=Cabinet+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg:       #0b0f14;
+  --s1:       #111720;
+  --s2:       #162030;
+  --s3:       #1c2a3e;
+  --border:   #1f3050;
+  --border2:  #2a4068;
+  --text:     #dde8f5;
+  --muted:    #567090;
+  --dim:      #2f4a65;
+
+  --x:        #ff6b6b;
+  --x-dim:    rgba(255,107,107,0.12);
+  --o:        #4ecdc4;
+  --o-dim:    rgba(78,205,196,0.12);
+
+  --gold:     #ffd166;
+  --gold-dim: rgba(255,209,102,0.1);
+
+  --win:      #06d6a0;
+  --draw:     #ffd166;
+
+  --ease: cubic-bezier(0.34,1.56,0.64,1);
+}
+
+*{box-sizing:border-box;margin:0;padding:0;}
+
+body {
+  font-family:'Cabinet Grotesk',sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  min-height:100vh;
+  overflow-x:hidden;
+}
+
+/* BG GRID */
+body::before {
+  content:'';
+  position:fixed;inset:0;
+  background-image:
+    linear-gradient(rgba(255,255,255,.018) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,.018) 1px,transparent 1px);
+  background-size:40px 40px;
+  pointer-events:none;z-index:0;
+}
+
+/* ── HEADER ── */
+header {
+  position:sticky;top:0;z-index:100;
+  background:rgba(11,15,20,0.9);
+  backdrop-filter:blur(16px);
+  border-bottom:1px solid var(--border);
+  padding:0 28px;
+  height:60px;
+  display:flex;align-items:center;justify-content:space-between;
+}
+
+.logo {
+  display:flex;align-items:center;gap:12px;
+}
+.logo-mark {
+  width:36px;height:36px;
+  border:2px solid var(--x);
+  border-radius:8px;
+  display:grid;place-items:center;
+  font-family:'DM Mono',monospace;
+  font-size:14px;color:var(--x);
+  position:relative;
+}
+.logo-mark::after {
+  content:'O';
+  position:absolute;right:-8px;bottom:-8px;
+  width:22px;height:22px;
+  background:var(--bg);
+  border:2px solid var(--o);
+  border-radius:5px;
+  display:grid;place-items:center;
+  font-size:10px;color:var(--o);
+}
+.logo-title {
+  font-family:'Clash Display',sans-serif;
+  font-size:17px;font-weight:600;letter-spacing:-.3px;
+}
+.logo-title span{color:var(--x);}
+
+.header-right {
+  display:flex;align-items:center;gap:10px;
+}
+.hdr-badge {
+  font-family:'DM Mono',monospace;font-size:10px;
+  color:var(--muted);background:var(--s2);
+  border:1px solid var(--border);border-radius:5px;
+  padding:3px 9px;letter-spacing:.8px;
+}
+.hdr-link {
+  font-family:'DM Mono',monospace;font-size:11px;
+  color:var(--muted);text-decoration:none;
+  border:1px solid var(--border);border-radius:5px;
+  padding:5px 12px;background:var(--s1);
+  transition:all .2s;
+}
+.hdr-link:hover{color:var(--o);border-color:var(--o);background:var(--o-dim);}
+
+/* ── LAYOUT ── */
+.app {
+  position:relative;z-index:1;
+  display:grid;
+  grid-template-columns:260px 1fr 280px;
+  gap:0;
+  height:calc(100vh - 60px);
+  overflow:hidden;
+}
+
+/* ── PANELS ── */
+.panel {
+  border-right:1px solid var(--border);
+  background:var(--s1);
+  overflow-y:auto;
+  overflow-x:hidden;
+}
+.panel:last-child{border-right:none;border-left:1px solid var(--border);}
+.panel::-webkit-scrollbar{width:3px;}
+.panel::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+
+.p-sec {
+  padding:18px;
+  border-bottom:1px solid var(--border);
+}
+.p-label {
+  font-family:'DM Mono',monospace;font-size:9px;
+  letter-spacing:2px;text-transform:uppercase;
+  color:var(--dim);margin-bottom:12px;
+}
+
+/* ── DIFFICULTY ── */
+.diff-grid {
+  display:grid;grid-template-columns:repeat(3,1fr);gap:6px;
+}
+.diff-btn {
+  padding:9px 4px;border-radius:7px;
+  border:1px solid var(--border);background:transparent;
+  color:var(--muted);font-family:'Cabinet Grotesk',sans-serif;
+  font-size:12px;font-weight:700;cursor:pointer;
+  transition:all .2s;text-align:center;
+}
+.diff-btn:hover{background:var(--s2);}
+.diff-btn.active.easy  {border-color:#06d6a0;color:#06d6a0;background:rgba(6,214,160,.1);}
+.diff-btn.active.medium{border-color:#ffd166;color:#ffd166;background:rgba(255,209,102,.1);}
+.diff-btn.active.hard  {border-color:var(--x);color:var(--x);background:var(--x-dim);}
+
+/* ── MODE ── */
+.mode-list{display:flex;flex-direction:column;gap:7px;}
+.mode-btn {
+  display:flex;align-items:center;gap:10px;
+  padding:10px 12px;border-radius:7px;
+  border:1px solid var(--border);background:transparent;
+  color:var(--muted);cursor:pointer;transition:all .2s;text-align:left;
+  font-family:'Cabinet Grotesk',sans-serif;
+}
+.mode-btn:hover{background:var(--s2);}
+.mode-btn.active{border-color:var(--o);background:var(--o-dim);color:var(--text);}
+.mode-icon{width:28px;height:28px;border-radius:6px;display:grid;place-items:center;font-size:13px;background:var(--s3);}
+.mode-info strong{display:block;font-size:12px;font-weight:700;}
+.mode-info span{font-size:10px;color:var(--muted);}
+
+/* ── STATS ── */
+.score-row {
+  display:grid;grid-template-columns:1fr auto 1fr;
+  gap:6px;align-items:center;margin-bottom:12px;
+}
+.score-box{background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:10px;text-align:center;}
+.score-sym{font-size:11px;font-weight:700;margin-bottom:4px;}
+.score-val{font-family:'DM Mono',monospace;font-size:22px;font-weight:500;}
+.score-sym.x{color:var(--x);}
+.score-sym.o{color:var(--o);}
+.score-draw{background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:8px;text-align:center;}
+.draw-val{font-family:'DM Mono',monospace;font-size:16px;font-weight:500;color:var(--gold);}
+.draw-lbl{font-size:9px;color:var(--muted);}
+
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
+.stat-box{background:var(--s2);border:1px solid var(--border);border-radius:6px;padding:10px;text-align:center;}
+.stat-val{font-family:'DM Mono',monospace;font-size:16px;font-weight:500;color:var(--o);display:block;margin-bottom:2px;}
+.stat-lbl{font-size:9px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px;}
+
+/* ── CONTROLS ── */
+.ctrl-stack{display:flex;flex-direction:column;gap:7px;}
+.ctrl-btn {
+  padding:10px;border-radius:7px;
+  border:1px solid var(--border2);background:var(--s2);
+  color:var(--text);font-family:'Cabinet Grotesk',sans-serif;
+  font-size:12px;font-weight:700;cursor:pointer;
+  transition:all .2s;display:flex;align-items:center;justify-content:center;gap:7px;
+}
+.ctrl-btn:hover:not(:disabled){background:var(--s3);border-color:var(--muted);}
+.ctrl-btn:disabled{opacity:.35;cursor:not-allowed;}
+.ctrl-btn.danger{border-color:#993c1d;color:#f09579;}
+.ctrl-btn.danger:hover{background:rgba(153,60,29,.15);}
+
+/* ── CENTER GAME ── */
+.center {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:24px;background:var(--bg);position:relative;
+}
+
+/* Turn indicator */
+.turn-bar {
+  display:flex;align-items:center;gap:16px;
+  margin-bottom:24px;
+  background:var(--s1);border:1px solid var(--border);
+  border-radius:40px;padding:10px 24px;
+}
+.turn-symbol {
+  font-family:'DM Mono',monospace;font-size:18px;font-weight:500;
+  transition:color .3s;
+}
+.turn-text{font-size:13px;font-weight:700;color:var(--muted);}
+.thinking-dots{display:none;}
+.thinking-dots.show{display:inline;}
+.thinking-dots span {
+  animation:dot 1.2s infinite;display:inline-block;
+}
+.thinking-dots span:nth-child(2){animation-delay:.2s;}
+.thinking-dots span:nth-child(3){animation-delay:.4s;}
+@keyframes dot{0%,60%,100%{opacity:.2}30%{opacity:1}}
+
+/* BOARD */
+.board-wrap{position:relative;}
+.board {
+  display:grid;
+  gap:6px;
+  position:relative;
+}
+.cell {
+  width:110px;height:110px;
+  background:var(--s1);
+  border:1.5px solid var(--border);
+  border-radius:12px;cursor:pointer;
+  display:grid;place-items:center;
+  position:relative;overflow:hidden;
+  transition:background .15s,border-color .2s,transform .1s;
+}
+.cell:hover:not(.taken):not(.game-over-cell){
+  background:var(--s2);border-color:var(--border2);
+  transform:scale(1.03);
+}
+.cell.taken{cursor:default;}
+.cell.win-cell{
+  border-color:var(--win)!important;
+  background:rgba(6,214,160,.08)!important;
+  animation:winPulse .6s ease forwards;
+}
+.cell.last-move{border-color:var(--border2);}
+
+@keyframes winPulse{
+  0%{transform:scale(1)}
+  40%{transform:scale(1.07)}
+  100%{transform:scale(1)}
+}
+
+.cell-value {
+  font-family:'Clash Display',sans-serif;
+  font-size:48px;font-weight:600;line-height:1;
+  transform:scale(0);opacity:0;
+  transition:transform .25s var(--ease),opacity .2s;
+  pointer-events:none;
+  user-select:none;
+}
+.cell-value.x{color:var(--x);}
+.cell-value.o{color:var(--o);}
+.cell-value.show{transform:scale(1);opacity:1;}
+
+/* Win line overlay */
+.win-line {
+  position:absolute;pointer-events:none;
+  background:linear-gradient(90deg,transparent,var(--win),transparent);
+  border-radius:3px;opacity:0;
+  transition:opacity .4s;z-index:10;
+}
+.win-line.show{opacity:.7;}
+
+/* Result overlay */
+.result-overlay {
+  position:absolute;inset:0;
+  background:rgba(11,15,20,.88);
+  border-radius:16px;
+  display:grid;place-items:center;
+  opacity:0;pointer-events:none;
+  transition:opacity .3s;z-index:20;
+  backdrop-filter:blur(4px);
+}
+.result-overlay.show{opacity:1;pointer-events:auto;}
+.result-card{text-align:center;}
+.result-icon{font-size:52px;margin-bottom:10px;display:block;animation:popIn .4s var(--ease);}
+@keyframes popIn{from{transform:scale(0)}to{transform:scale(1)}}
+.result-msg{font-family:'Clash Display',sans-serif;font-size:26px;font-weight:700;margin-bottom:6px;}
+.result-sub{font-size:13px;color:var(--muted);margin-bottom:18px;}
+.result-replay {
+  padding:10px 28px;border-radius:8px;
+  background:transparent;border:2px solid var(--o);
+  color:var(--o);font-family:'Cabinet Grotesk',sans-serif;
+  font-size:14px;font-weight:700;cursor:pointer;
+  transition:all .2s;
+}
+.result-replay:hover{background:var(--o-dim);}
+
+.nodes-badge {
+  margin-top:14px;
+  font-family:'DM Mono',monospace;font-size:11px;
+  color:var(--muted);background:var(--s1);
+  border:1px solid var(--border);border-radius:20px;
+  padding:5px 14px;display:inline-block;
+}
+
+/* ── RIGHT PANEL: ALGO INFO ── */
+.algo-section{padding:18px;border-bottom:1px solid var(--border);}
+.algo-label{font-family:'DM Mono',monospace;font-size:9px;letter-spacing:2px;text-transform:uppercase;color:var(--dim);margin-bottom:10px;}
+.algo-name{font-family:'Clash Display',sans-serif;font-size:16px;font-weight:600;color:var(--o);margin-bottom:6px;}
+.algo-desc{font-size:12px;color:var(--muted);line-height:1.6;}
+
+.complexity-table{width:100%;margin-top:12px;border-collapse:collapse;}
+.complexity-table td{font-size:11px;padding:5px 0;border-bottom:1px solid var(--border);}
+.complexity-table td:first-child{color:var(--muted);}
+.complexity-table td:last-child{font-family:'DM Mono',monospace;color:var(--text);text-align:right;}
+
+/* Step log */
+.log-list{display:flex;flex-direction:column;gap:5px;max-height:180px;overflow-y:auto;}
+.log-list::-webkit-scrollbar{width:2px;}
+.log-list::-webkit-scrollbar-thumb{background:var(--border2);}
+.log-entry{
+  font-family:'DM Mono',monospace;font-size:10px;
+  padding:6px 10px;border-radius:5px;
+  background:var(--s2);border-left:2px solid var(--border2);
+  color:var(--muted);
+}
+.log-entry.x-move{border-left-color:var(--x);color:var(--x);}
+.log-entry.o-move{border-left-color:var(--o);color:var(--o);}
+.log-entry.win  {border-left-color:var(--win);color:var(--win);}
+.log-entry.draw {border-left-color:var(--gold);color:var(--gold);}
+
+/* Mini tree vis */
+.tree-canvas-wrap{
+  background:var(--s2);border:1px solid var(--border);
+  border-radius:8px;overflow:hidden;
+  min-height:120px;display:flex;align-items:center;justify-content:center;
+}
+#treeCanvas{display:block;}
+
+/* Toast */
+.toast {
+  position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(60px);
+  background:var(--s2);border:1px solid var(--border2);
+  color:var(--text);font-size:13px;font-weight:700;
+  padding:10px 22px;border-radius:30px;
+  opacity:0;transition:all .3s var(--ease);z-index:999;
+  pointer-events:none;white-space:nowrap;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+/* Confetti */
+.confetti-wrap{position:fixed;inset:0;pointer-events:none;z-index:200;overflow:hidden;}
+.confetti-piece{
+  position:absolute;top:-10px;
+  width:10px;height:10px;
+  border-radius:2px;
+  animation:fall linear forwards;
+}
+@keyframes fall{
+  to{transform:translateY(110vh) rotate(720deg);opacity:0;}
+}
+
+/* About modal */
+.modal-bg{
+  position:fixed;inset:0;background:rgba(0,0,0,.7);
+  backdrop-filter:blur(6px);z-index:300;
+  display:none;place-items:center;
+}
+.modal-bg.open{display:grid;}
+.modal{
+  background:var(--s1);border:1px solid var(--border2);
+  border-radius:16px;padding:28px;max-width:480px;width:90%;
+  position:relative;
+}
+.modal h2{font-family:'Clash Display',sans-serif;font-size:20px;font-weight:700;margin-bottom:14px;color:var(--o);}
+.modal p{font-size:13px;color:var(--muted);line-height:1.7;margin-bottom:10px;}
+.modal code{font-family:'DM Mono',monospace;font-size:11px;background:var(--s3);padding:2px 6px;border-radius:4px;color:var(--x);}
+.modal-close{position:absolute;top:16px;right:16px;background:none;border:none;color:var(--muted);font-size:18px;cursor:pointer;}
+.modal-close:hover{color:var(--text);}
+
+/* ── ANIMATIONS ── */
+@keyframes slideUp{from{transform:translateY(12px);opacity:0}to{transform:translateY(0);opacity:1}}
+
+.panel, .center {animation:slideUp .4s ease both;}
+.panel:nth-child(1){animation-delay:.05s;}
+.center          {animation-delay:.1s;}
+.panel:nth-child(3){animation-delay:.15s;}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-mark">X</div>
+    <div>
+      <div class="logo-title">TicTacToe<span> AI</span></div>
+    </div>
+  </div>
+  <div class="header-right">
+    <span class="hdr-badge">MINIMAX + α-β PRUNING</span>
+    <a class="hdr-link" href="https://github.com/Kaartikkkk" target="_blank">⬡ github.com/Kaartikkkk</a>
+    <button class="hdr-link" onclick="openModal()" style="cursor:pointer;border:1px solid var(--border);">? About</button>
+  </div>
+</header>
+
+<div class="app">
+
+  <!-- LEFT PANEL -->
+  <aside class="panel">
+
+    <!-- Difficulty -->
+    <div class="p-sec">
+      <div class="p-label">Difficulty</div>
+      <div class="diff-grid">
+        <button class="diff-btn easy" id="d-easy" onclick="setDifficulty('easy')">Easy</button>
+        <button class="diff-btn medium" id="d-medium" onclick="setDifficulty('medium')">Medium</button>
+        <button class="diff-btn hard active" id="d-hard" onclick="setDifficulty('hard')">Hard</button>
+      </div>
+      <p id="diff-desc" style="font-size:10px;color:var(--muted);margin-top:10px;line-height:1.5;"></p>
+    </div>
+
+    <!-- Game Mode -->
+    <div class="p-sec">
+      <div class="p-label">Game Mode</div>
+      <div class="mode-list">
+        <button class="mode-btn" id="m-pvp" onclick="setMode('pvp')">
+          <div class="mode-icon">👥</div>
+          <div class="mode-info"><strong>Player vs Player</strong><span>Two humans, one board</span></div>
+        </button>
+        <button class="mode-btn active" id="m-pvc" onclick="setMode('pvc')">
+          <div class="mode-icon">🤖</div>
+          <div class="mode-info"><strong>Player vs AI</strong><span>Can you beat minimax?</span></div>
+        </button>
+        <button class="mode-btn" id="m-cvc" onclick="setMode('cvc')">
+          <div class="mode-icon">⚙️</div>
+          <div class="mode-info"><strong>AI vs AI</strong><span>Watch them battle</span></div>
+        </button>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="p-sec">
+      <div class="p-label">Controls</div>
+      <div class="ctrl-stack">
+        <button class="ctrl-btn" onclick="handleUndo()" id="btn-undo">↩ Undo Move</button>
+        <button class="ctrl-btn" onclick="resetGame()">↺ New Game</button>
+        <button class="ctrl-btn danger" onclick="resetAllScores()">⊗ Reset Scores</button>
+      </div>
+    </div>
+
+    <!-- Board size -->
+    <div class="p-sec">
+      <div class="p-label">Board Size</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+        <button class="ctrl-btn active" id="b-3" onclick="setBoardSize(3)" style="border-color:var(--o);color:var(--o)">3 × 3</button>
+        <button class="ctrl-btn" id="b-4" onclick="setBoardSize(4)">4 × 4</button>
+      </div>
+      <p style="font-size:10px;color:var(--muted);margin-top:8px;line-height:1.5;">4×4 forces alpha-beta pruning — search space explodes to millions of nodes.</p>
+    </div>
+
+  </aside>
+
+  <!-- CENTER: GAME BOARD -->
+  <main class="center">
+
+    <!-- Turn bar -->
+    <div class="turn-bar">
+      <span class="turn-symbol" id="turn-sym" style="color:var(--x)">X</span>
+      <span class="turn-text" id="turn-text">Your turn</span>
+      <span class="thinking-dots" id="dots"><span>.</span><span>.</span><span>.</span></span>
+    </div>
+
+    <!-- Board -->
+    <div class="board-wrap">
+      <div class="board" id="board"></div>
+      <div class="win-line" id="win-line"></div>
+      <div class="result-overlay" id="result-overlay">
+        <div class="result-card">
+          <span class="result-icon" id="r-icon">🎉</span>
+          <div class="result-msg" id="r-msg">You Win!</div>
+          <div class="result-sub" id="r-sub">X wins this round</div>
+          <button class="result-replay" onclick="resetGame()">Play Again</button>
+          <div class="nodes-badge" id="r-nodes" style="display:none"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Score -->
+    <div style="margin-top:24px;width:100%;max-width:380px;">
+      <div class="score-row">
+        <div class="score-box">
+          <div class="score-sym x">X — PLAYER</div>
+          <div class="score-val" id="sc-x" style="color:var(--x)">0</div>
+        </div>
+        <div class="score-draw">
+          <div class="draw-val" id="sc-d">0</div>
+          <div class="draw-lbl">DRAWS</div>
+        </div>
+        <div class="score-box">
+          <div class="score-sym o" id="o-label">O — AI</div>
+          <div class="score-val" id="sc-o" style="color:var(--o)">0</div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- RIGHT PANEL -->
+  <aside class="panel">
+
+    <!-- Algorithm info -->
+    <div class="algo-section">
+      <div class="algo-label">Algorithm</div>
+      <div class="algo-name">Minimax + α-β Pruning</div>
+      <div class="algo-desc">The AI considers every possible game state and picks the move that minimises your best possible outcome — it cannot lose on Hard.</div>
+      <table class="complexity-table">
+        <tr><td>Plain minimax</td><td>O(b^d) ≈ 255,168</td></tr>
+        <tr><td>With α-β pruning</td><td>O(b^(d/2)) ≈ 5,000</td></tr>
+        <tr><td>Reduction</td><td style="color:var(--win)">~98%</td></tr>
+      </table>
+    </div>
+
+    <!-- Live stats -->
+    <div class="p-sec">
+      <div class="p-label">Live Stats</div>
+      <div class="stat-grid">
+        <div class="stat-box"><span class="stat-val" id="st-nodes">0</span><span class="stat-lbl">Nodes Eval</span></div>
+        <div class="stat-box"><span class="stat-val" id="st-moves">0</span><span class="stat-lbl">Total Moves</span></div>
+        <div class="stat-box"><span class="stat-val" id="st-time">0ms</span><span class="stat-lbl">AI Think Time</span></div>
+        <div class="stat-box"><span class="stat-val" id="st-games">0</span><span class="stat-lbl">Games Played</span></div>
+      </div>
+    </div>
+
+    <!-- Move log -->
+    <div class="p-sec">
+      <div class="p-label">Move Log</div>
+      <div class="log-list" id="log-list">
+        <div class="log-entry">Game started — make a move</div>
+      </div>
+    </div>
+
+    <!-- Mini tree visualizer -->
+    <div class="p-sec">
+      <div class="p-label">Minimax Tree Preview</div>
+      <div class="tree-canvas-wrap" id="tree-wrap">
+        <canvas id="treeCanvas" width="260" height="120"></canvas>
+      </div>
+      <p style="font-size:10px;color:var(--dim);margin-top:8px;line-height:1.5;">Partial tree after AI's last move. Green = AI wins, Red = player wins, Gray = draw.</p>
+    </div>
+
+  </aside>
+
+</div>
+
+<!-- RESULT OVERLAY CONFETTI -->
+<div class="confetti-wrap" id="confetti-wrap"></div>
+
+<!-- ABOUT MODAL -->
+<div class="modal-bg" id="modal-bg" onclick="closeModalBg(event)">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <h2>How It Works</h2>
+    <p><strong style="color:var(--text)">Minimax</strong> is a recursive algorithm that simulates all possible game states as a tree. The AI player (<code>O</code>) maximises the score; you (<code>X</code>) minimise it. At terminal states: AI wins = <code>+10</code>, you win = <code>-10</code>, draw = <code>0</code>.</p>
+    <p><strong style="color:var(--text)">Alpha-Beta Pruning</strong> cuts branches that cannot possibly affect the final decision. <code>α</code> tracks the maximiser's best and <code>β</code> tracks the minimiser's best. When <code>β ≤ α</code>, the branch is pruned — reducing evaluations from ~255K to ~5K nodes on a 3×3 board.</p>
+    <p><strong style="color:var(--text)">Difficulty levels</strong> — Easy: random moves. Medium: 60% optimal, 40% random. Hard: full minimax — the AI never loses.</p>
+    <p>Built by <strong style="color:var(--o)">Kartik</strong> · B.Tech CSE (Data Science) · Bennett University</p>
+    <a href="https://github.com/Kaartikkkk" target="_blank" style="font-family:'DM Mono',monospace;font-size:11px;color:var(--o);">github.com/Kaartikkkk →</a>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { GameState } from './src/game/gameState.js';
+import { drawMiniTree, clearTreeCanvas } from './src/ai/treeVisualizer.js';
+
+// ═══════════════════════════════════════
+//  CONSTANTS & STATE
+// ═══════════════════════════════════════
+const PLAYER = 'X', AI = 'O', EMPTY = null;
+const DIFF_DESCS = {
+  easy:   'AI plays randomly — good for beginners.',
+  medium: 'AI plays optimally 60% of the time. Beatable.',
+  hard:   'Full Minimax + Alpha-Beta. The AI never loses.',
+};
+
+let game = new GameState();
+let aiTimer = null;
+
+// ═══════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════
+function init() {
+  document.getElementById('diff-desc').textContent = DIFF_DESCS[game.difficulty];
+  renderBoard();
+  updateUI();
+  clearTreeCanvas(document.getElementById('treeCanvas'));
+}
+
+// ═══════════════════════════════════════
+//  GAME LOGIC HANDLERS
+// ═══════════════════════════════════════
+function handleClick(index) {
+  if (game.gameOver || game.board[index] !== EMPTY) return;
+  if (game.mode === 'pvc' && game.current === AI) return;
+
+  const prevCurrent = game.current;
+  if (game.applyMove(index)) {
+    addLog(prevCurrent === 'X' ? 'x-move' : 'o-move',
+      `${prevCurrent} → cell ${index+1} (row ${Math.floor(index/game.boardSize)+1}, col ${index%game.boardSize+1})`
+    );
+    
+    if (game.gameOver) {
+      handleGameOver();
+    } else {
+      checkAiTurn();
+    }
+    
+    renderBoard();
+    updateUI();
+  }
+}
+
+function checkAiTurn() {
+  if (!game.gameOver && (game.mode === 'cvc' || (game.mode === 'pvc' && game.current === AI))) {
+    scheduleAI();
+  }
+}
+
+function scheduleAI() {
+  setThinking(true);
+  const delay = game.mode === 'cvc' ? 600 : 350;
+  if (aiTimer) clearTimeout(aiTimer);
+  
+  aiTimer = setTimeout(() => {
+    if (game.gameOver) return;
+    
+    const move = game.getAIMove();
+    const nodes = game.nodesEval;
+    const dt = game.aiThinkTime;
+    
+    document.getElementById('st-nodes').textContent = nodes.toLocaleString();
+    document.getElementById('st-time').textContent = dt.toFixed(1) + 'ms';
+    addLog('o-move', `AI → cell ${move+1} · evaluated ${nodes.toLocaleString()} nodes · ${dt.toFixed(1)}ms`);
+    
+    setThinking(false);
+    game.applyMove(move);
+    drawMiniTree(document.getElementById('treeCanvas'), [...game.board], game.boardSize, game.gameOver);
+    
+    if (game.gameOver) {
+      handleGameOver();
+    } else if (game.mode === 'cvc') {
+      scheduleAI();
+    }
+    
+    renderBoard();
+    updateUI();
+  }, delay);
+}
+
+function handleGameOver() {
+  const winner = game.winner;
+  addLog(winner === 'draw' ? 'draw' : (winner === 'X' ? 'x-move' : 'o-move'),
+    winner === 'draw' ? '— Draw! Great game.' : `${winner} wins! Game over.`,
+    winner === 'draw' ? 'draw' : 'win'
+  );
+  showResult();
+}
+
+// ═══════════════════════════════════════
+//  UI RENDERING
+// ═══════════════════════════════════════
+function renderBoard() {
+  const boardEl = document.getElementById('board');
+  const size = game.boardSize;
+  const cellPx = size === 3 ? 110 : 84;
+  const gap = 6;
+
+  boardEl.style.gridTemplateColumns = `repeat(${size}, ${cellPx}px)`;
+  boardEl.style.width = `${size*cellPx + (size-1)*gap}px`;
+  boardEl.innerHTML = '';
+
+  game.board.forEach((val, i) => {
+    const cell = document.createElement('div');
+    cell.className = 'cell' + (val ? ' taken' : '') + (game.gameOver ? ' game-over-cell' : '');
+    cell.style.width = cell.style.height = cellPx + 'px';
+    cell.style.fontSize = size === 4 ? '36px' : '48px';
+    
+    if (i === game.history[game.history.length-1]) cell.classList.add('last-move');
+    if (game.winLine.includes(i)) cell.classList.add('win-cell');
+    if (!val && !game.gameOver) cell.onclick = () => handleClick(i);
+
+    if (val) {
+      const span = document.createElement('span');
+      span.className = `cell-value ${val.toLowerCase()}`;
+      span.textContent = val;
+      cell.appendChild(span);
+      requestAnimationFrame(() => span.classList.add('show'));
+    }
+    boardEl.appendChild(cell);
+  });
+}
+
+function updateUI() {
+  // Turn bar
+  const sym = document.getElementById('turn-sym');
+  const txt = document.getElementById('turn-text');
+  sym.textContent = game.current;
+  sym.style.color = game.current === 'X' ? 'var(--x)' : 'var(--o)';
+
+  if (game.gameOver) {
+    txt.textContent = '';
+  } else if (game.mode === 'pvc') {
+    txt.textContent = game.current === AI ? 'AI thinking' : 'Your turn';
+  } else if (game.mode === 'cvc') {
+    txt.textContent = 'AI vs AI';
+  } else {
+    txt.textContent = `Player ${game.current}'s turn`;
+  }
+
+  // Scores
+  document.getElementById('sc-x').textContent = game.scores.X;
+  document.getElementById('sc-o').textContent = game.scores.O;
+  document.getElementById('sc-d').textContent = game.scores.draws;
+  document.getElementById('st-moves').textContent = game.totalMoves;
+  document.getElementById('st-games').textContent = game.gamesPlayed;
+
+  // O label
+  document.getElementById('o-label').textContent =
+    game.mode === 'pvp' ? 'O — P2' : game.mode === 'cvc' ? 'O — AI 2' : 'O — AI';
+
+  // Undo btn
+  document.getElementById('btn-undo').disabled = game.history.length === 0 || game.gameOver;
+}
+
+function setThinking(v) {
+  document.getElementById('dots').className = 'thinking-dots' + (v ? ' show' : '');
+}
+
+function showResult() {
+  const overlay = document.getElementById('result-overlay');
+  const icon = document.getElementById('r-icon');
+  const msg  = document.getElementById('r-msg');
+  const sub  = document.getElementById('r-sub');
+  const nd   = document.getElementById('r-nodes');
+
+  if (game.winner === 'draw') {
+    icon.textContent = '🤝';
+    msg.textContent  = 'Draw!';
+    sub.textContent  = 'Neither side found a winning line.';
+    msg.style.color  = 'var(--gold)';
+  } else if (game.winner === 'X') {
+    icon.textContent = '🏆';
+    msg.textContent  = game.mode === 'pvp' ? 'Player X Wins!' : 'You Win!';
+    sub.textContent  = 'X took the board.';
+    msg.style.color  = 'var(--x)';
+    launchConfetti();
+  } else {
+    icon.textContent = '🤖';
+    msg.textContent  = game.mode === 'pvp' ? 'Player O Wins!' : game.mode === 'cvc' ? 'AI (O) Wins!' : 'AI Wins!';
+    sub.textContent  = 'The machine prevails.';
+    msg.style.color  = 'var(--o)';
+    if (game.mode !== 'pvp') launchConfetti('#4ecdc4');
+  }
+
+  if (game.nodesEval > 0) {
+    nd.style.display = 'inline-block';
+    nd.textContent = `AI evaluated ${game.nodesEval.toLocaleString()} nodes`;
+  } else { nd.style.display = 'none'; }
+
+  overlay.classList.add('show');
+}
+
+function addLog(cls, text, extra) {
+  const list = document.getElementById('log-list');
+  const entry = document.createElement('div');
+  entry.className = 'log-entry ' + cls + (extra ? ' ' + extra : '');
+  const moveNum = game.history.length;
+  entry.textContent = `#${moveNum} ${text}`;
+  list.insertBefore(entry, list.firstChild);
+  while (list.children.length > 20) list.removeChild(list.lastChild);
+}
+
+// ═══════════════════════════════════════
+//  GLOBAL CONTROLS
+// ═══════════════════════════════════════
+window.setDifficulty = (d) => {
+  game.setDifficulty(d);
+  ['easy','medium','hard'].forEach(x => {
+    const btn = document.getElementById('d-'+x);
+    btn.className = `diff-btn ${x}${x===d?' active':''}`;
+  });
+  document.getElementById('diff-desc').textContent = DIFF_DESCS[d];
+  resetGame();
+};
+
+window.setMode = (m) => {
+  game.setMode(m);
+  ['pvp','pvc','cvc'].forEach(x => {
+    document.getElementById('m-'+x).className = 'mode-btn' + (x===m?' active':'');
+  });
+  resetGame();
+};
+
+window.setBoardSize = (s) => {
+  game.setBoardSize(s);
+  [3,4].forEach(x => {
+    const btn = document.getElementById('b-'+x);
+    btn.className = 'ctrl-btn' + (x===s?' active':'');
+    if (x===s) { 
+      btn.style.borderColor='var(--o)'; btn.style.color='var(--o)'; 
+    } else { 
+      btn.style.borderColor=''; btn.style.color=''; 
+    }
+  });
+  resetGame();
+};
+
+window.handleUndo = () => {
+  if (game.undo()) {
+    renderBoard(); 
+    updateUI();
+    addLog('', '↩ Move undone');
+    clearTreeCanvas(document.getElementById('treeCanvas'));
+  }
+};
+
+window.resetGame = () => {
+  if (aiTimer) clearTimeout(aiTimer);
+  game.reset();
+  document.getElementById('result-overlay').classList.remove('show');
+  document.getElementById('log-list').innerHTML = '<div class="log-entry">New game started</div>';
+  renderBoard(); 
+  updateUI(); 
+  clearTreeCanvas(document.getElementById('treeCanvas'));
+  if (game.mode === 'cvc') setTimeout(scheduleAI, 800);
+};
+
+window.resetAllScores = () => {
+  game.resetScores();
+  updateUI();
+  showToast('Scores reset');
+};
+
+window.openModal = () => { document.getElementById('modal-bg').classList.add('open'); };
+window.closeModal = () => { document.getElementById('modal-bg').classList.remove('open'); };
+window.closeModalBg = (e) => { if(e.target===document.getElementById('modal-bg')) window.closeModal(); };
+
+// ═══════════════════════════════════════
+//  EFFECTS
+// ═══════════════════════════════════════
+function launchConfetti(color) {
+  const wrap = document.getElementById('confetti-wrap');
+  wrap.innerHTML = '';
+  const colors = color ? [color] : ['#ff6b6b','#4ecdc4','#ffd166','#06d6a0','#a8dadc'];
+  for (let i=0;i<60;i++) {
+    const p = document.createElement('div');
+    p.className = 'confetti-piece';
+    p.style.cssText = `
+      left:${Math.random()*100}%;
+      background:${colors[Math.floor(Math.random()*colors.length)]};
+      width:${6+Math.random()*8}px;
+      height:${6+Math.random()*8}px;
+      border-radius:${Math.random()>0.5?'50%':'2px'};
+      animation-duration:${1.5+Math.random()*2}s;
+      animation-delay:${Math.random()*0.8}s;
+    `;
+    wrap.appendChild(p);
+  }
+  setTimeout(()=>wrap.innerHTML='', 4000);
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2200);
+}
+
+// Start
+init();
+</script>
+</body>
+</html>
